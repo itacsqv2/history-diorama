@@ -27,6 +27,6 @@ describe('the guide captions', () => {
     const missing = { ...marks };
     delete missing.play;
     expect(() => buildVtt('it', missing, 100)).toThrow('no mark for the cue "play"');
-    expect(() => buildVtt('it', { ...marks, pan: 1 }, 100)).toThrow('starts before');
+    expect(() => buildVtt('it', { ...marks, borders: 1 }, 100)).toThrow('starts before');
   });
 });

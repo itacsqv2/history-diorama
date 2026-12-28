@@ -85,7 +85,7 @@ Un aggiornamento dei dati è una nuova versione nel bucket più una pull request
 
 Il nome di una versione è l'etichetta dello snapshot da cui è costruita: una data come `2026-12-22`, più fino a quattro lettere minuscole o cifre per un secondo snapshot dello stesso giorno (`2026-12-22b`, da `npm run data:refresh -- --suffix b`). I nomi devono ordinarsi nell'ordine di pubblicazione, perché lo script tiene le più recenti in base al nome. `functions/_lib/config.test.ts` controlla la forma in `wrangler.toml`. Quando cambiano solo gli input versionati nel repository (`data/flows/`, `data/roads/`, `data/cosmos/`, `journeys/`), non c'è un nuovo snapshot: la versione riusa il lock e prende la lettera successiva (`2026-12-26b` dopo `2026-12-26`).
 
-Il 2026-12-27 il sito serve `2026-12-26b`. Il bucket tiene `2026-12-22b`, `2026-12-26` e `2026-12-26b`, tutte con manifest. `2026-12-22` è ritirata. Il bucket contiene anche file che nessun manifest nomina, come i video della guida (12 MB) e file residui di `2026-12-19`, che una pulizia cancellerà. In tutto sono circa 1,5 GB sui 3 GB del tetto. La prossima versione ritirerà `2026-12-22b`: lo script tiene le tre più recenti.
+Il 2026-12-27 il sito serve `2026-12-26b`. Il bucket tiene `2026-12-22b`, `2026-12-26` e `2026-12-26b`, tutte con manifest. `2026-12-22` è ritirata. Il bucket contiene anche file che nessun manifest nomina, come i video della guida (12 MB, circa 36 MB con quello del 2026-12-28) e file residui di `2026-12-19`, che una pulizia cancellerà. In tutto sono circa 1,5 GB sui 3 GB del tetto. La prossima versione ritirerà `2026-12-22b`: lo script tiene le tre più recenti.
 
 **Passi.**
 
@@ -149,12 +149,12 @@ La Function ricava il content type dall'estensione, quindi quello salvato con l'
 
 **Passi.**
 
-1. Registra: `npm run guide:record` (circa 6 minuti; esegue lo scenario due volte sul sito, in sola lettura, e tiene il lock pesante della macchina condivisa). Scrive i file in `guide-out/`, più `docs/media/guide-preview.webp` e `docs/media/guide-poster.webp` per il README, e stampa la durata.
-2. Scegli un nuovo nome di cartella, la data della registrazione (`2026-12-23`), e imposta `GUIDE_VERSION` e `GUIDE_SECONDS` in `app/src/guide/guide.ts`. Non caricare mai file cambiati sotto un nome di cartella già in uso: la Function serve `guide/` come `immutable` per un anno, quindi browser ed edge tengono i vecchi file.
+1. Registra: `npm run guide:record` (circa 10 minuti; serve una scheda grafica, su Windows o Linux; esegue lo scenario due volte sul sito, in sola lettura, e tiene il lock pesante della macchina condivisa). Scrive i file in `guide-out/`, più `docs/media/guide-preview.webp` e `docs/media/guide-poster.webp` per il README, e stampa la durata.
+2. Scegli un nuovo nome di cartella, la data della registrazione (`2026-12-28`), e imposta `GUIDE_VERSION` e `GUIDE_SECONDS` in `app/src/guide/guide.ts`. Non caricare mai file cambiati sotto un nome di cartella già in uso: la Function serve `guide/` come `immutable` per un anno, quindi browser ed edge tengono i vecchi file.
 3. Carica, dalla radice del repository, prima del merge della pull request:
 
    ```
-   V=2026-12-23
+   V=2026-12-28
    W="node node_modules/wrangler/bin/wrangler.js r2 object put --jurisdiction eu --remote"
    $W diorama-bucket/guide/$V/guide.webm   --file guide-out/guide.webm   --content-type video/webm
    $W diorama-bucket/guide/$V/guide.it.vtt --file guide-out/guide.it.vtt --content-type "text/vtt; charset=utf-8"
@@ -165,4 +165,4 @@ La Function ricava il content type dall'estensione, quindi quello salvato con l'
 4. Controlla dall'anteprima Pages della pull request: `curl -sI https://<hash>.diorama-7qy.pages.dev/data/guide/$V/guide.webm` risponde 200, `video/webm` e la dimensione del file, e il dialogo riproduce il video con i sottotitoli.
 5. Fai il merge. La vecchia cartella resta finché nessun commit pubblicato la nomina; poi `wrangler r2 object delete` toglie le sue quattro chiavi.
 
-La guida aggiunge circa 12 MB al bucket, fuori dai manifest delle versioni. Il controllo del limite di spazio di `publish-data-r2.mjs` legge la dimensione del bucket, quindi li conta.
+La guida aggiunge circa 24 MB al bucket per ogni registrazione, fuori dai manifest delle versioni. Il controllo del limite di spazio di `publish-data-r2.mjs` legge la dimensione del bucket, quindi li conta.

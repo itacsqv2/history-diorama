@@ -85,7 +85,7 @@ A data update is a new version in the bucket plus a pull request that points the
 
 A version name is the label of the snapshot it was built from: a date such as `2026-12-22`, plus up to four lowercase letters or digits for a second snapshot of the same day (`2026-12-22b`, from `npm run data:refresh -- --suffix b`). Names must sort in publish order, because the script keeps the newest by name. `functions/_lib/config.test.ts` checks the shape in `wrangler.toml`. When only the committed inputs change (`data/flows/`, `data/roads/`, `data/cosmos/`, `journeys/`), there is no new snapshot: the version reuses the lock and takes the next letter (`2026-12-26b` after `2026-12-26`).
 
-On 2026-12-27 the site serves `2026-12-26b`. The bucket keeps `2026-12-22b`, `2026-12-26` and `2026-12-26b`, all with manifests. `2026-12-22` is retired. The bucket also holds files that no manifest names, such as the guide videos (12 MB) and leftover `2026-12-19` files, which a cleanup will delete. In total that is about 1.5 GB of the 3 GB cap. The next version retires `2026-12-22b`: the script keeps the three newest.
+On 2026-12-27 the site serves `2026-12-26b`. The bucket keeps `2026-12-22b`, `2026-12-26` and `2026-12-26b`, all with manifests. `2026-12-22` is retired. The bucket also holds files that no manifest names, such as the guide videos (12 MB, about 36 MB with the one of 2026-12-28) and leftover `2026-12-19` files, which a cleanup will delete. In total that is about 1.5 GB of the 3 GB cap. The next version retires `2026-12-22b`: the script keeps the three newest.
 
 **Steps.**
 
@@ -149,12 +149,12 @@ The Function sets the content type from the extension, so the one stored with th
 
 **Steps.**
 
-1. Record: `npm run guide:record` (about 6 minutes; it runs the scenario twice against the live site, read-only, and holds the shared machine's heavy lock). It writes the files to `guide-out/`, plus `docs/media/guide-preview.webp` and `docs/media/guide-poster.webp` for the README, and prints the duration.
-2. Pick a new folder name, the recording date (`2026-12-23`), and set `GUIDE_VERSION` and `GUIDE_SECONDS` in `app/src/guide/guide.ts`. Never upload changed files under a folder name that is already live: the Function serves `guide/` as `immutable` for a year, so browsers and the edge keep the old files.
+1. Record: `npm run guide:record` (about 10 minutes; it needs a GPU, on Windows or Linux; it runs the scenario twice against the live site, read-only, and holds the shared machine's heavy lock). It writes the files to `guide-out/`, plus `docs/media/guide-preview.webp` and `docs/media/guide-poster.webp` for the README, and prints the duration.
+2. Pick a new folder name, the recording date (`2026-12-28`), and set `GUIDE_VERSION` and `GUIDE_SECONDS` in `app/src/guide/guide.ts`. Never upload changed files under a folder name that is already live: the Function serves `guide/` as `immutable` for a year, so browsers and the edge keep the old files.
 3. Upload, from the repository root, before the pull request merges:
 
    ```
-   V=2026-12-23
+   V=2026-12-28
    W="node node_modules/wrangler/bin/wrangler.js r2 object put --jurisdiction eu --remote"
    $W diorama-bucket/guide/$V/guide.webm   --file guide-out/guide.webm   --content-type video/webm
    $W diorama-bucket/guide/$V/guide.it.vtt --file guide-out/guide.it.vtt --content-type "text/vtt; charset=utf-8"
@@ -165,4 +165,4 @@ The Function sets the content type from the extension, so the one stored with th
 4. Check through the pull request's Pages preview: `curl -sI https://<hash>.diorama-7qy.pages.dev/data/guide/$V/guide.webm` answers 200, `video/webm` and the file size, and the dialog plays with captions.
 5. Merge. The old folder stays until no deployed commit names it; then `wrangler r2 object delete` removes its four keys.
 
-The guide adds about 12 MB to the bucket, outside the per-version manifests. The storage cap check of `publish-data-r2.mjs` reads the bucket size, so it counts them.
+The guide adds about 24 MB per recording to the bucket, outside the per-version manifests. The storage cap check of `publish-data-r2.mjs` reads the bucket size, so it counts them.

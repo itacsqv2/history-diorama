@@ -6,14 +6,16 @@
  *
  * - **Base.** The live site by default (`https://diorama.chscq.info`), read-only: a local build carries only the test
  *   fixtures, and the guide must show real borders, events, photos and journeys. `--base http://localhost:4173` records a
- *   local build instead. The script only loads pages and clicks; it never writes anywhere but `--out`.
- * - **Recording.** Chromium on the real GPU (ANGLE/D3D11, as the `desktop-gpu` project), 1440×900, Italian interface, with a
- *   visible cursor highlight and eased, human-paced moves. The scenario runs twice in one persistent profile: the first run
- *   fills the HTTP cache and is thrown away, so the recorded run shows no tile or photo still loading.
+ *   local build instead. The script only loads pages and clicks; it writes only to `--out` and `docs/media/`.
+ * - **Recording.** Chromium on the real GPU (ANGLE on D3D11 on Windows, on Vulkan on Linux), 1440×900, Italian interface,
+ *   with a visible cursor highlight and eased, human-paced moves. The scenario runs twice in one persistent profile: the
+ *   first run fills the HTTP cache and is thrown away, so the recorded run shows no tile or photo still loading.
+ * - **Chapters.** The scenario is a list of chapters (`CHAPTERS`). Each one opens its own view through the address, as a
+ *   shared link would, so a chapter does not depend on where the one before it left the map.
  * - **Files** (in `--out`, default `guide-out/`, ignored by git):
  *   `guide.webm` (VP9, no audio), `guide.it.vtt`, `guide.en.vtt` (timed from the scene marks), `poster.webp`,
  *   `scenes.json` (the marks), and `guide.mp4` (H.264) only when an `ffmpeg` with libx264 is on the PATH. It also writes the
- *   README's `docs/media/guide-preview.webp` (a 12-second loop) and `docs/media/guide-poster.webp`.
+ *   README's `docs/media/guide-preview.webp` (a short loop of several scenes) and `docs/media/guide-poster.webp`.
  * - **Encoding.** Playwright's own ffmpeg (VP9 and PNG only) trims and re-encodes the raw recording; the pinned Pillow of
  *   the pipeline venv (`scripts/guide-images.py`) writes the WebP images. `--encode-only` redoes this from the last raw file.
  *
@@ -27,11 +29,25 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const root = resolve(import.meta.dirname, '..');
+/** The real GPU: Direct3D 11 on Windows, Vulkan on Linux, the browser's own choice elsewhere. */
+const GPU_ARGS = { win32: ['--use-angle=d3d11'], linux: ['--use-angle=vulkan', '--enable-features=Vulkan'] }[process.platform] ?? [];
 const SIZE = { width: 1440, height: 900 };
-/** Target size of `guide.webm`: under 12 MB for about 90 seconds. */
-const VIDEO_KBPS = 950;
-/** The README loop: where it starts in the trimmed video, and how long it lasts. */
-const PREVIEW = { from: 'borders', seconds: 12, fps: 8, width: 720 };
+/** Target size of `guide.webm`: about 24 MB for about four minutes. */
+const VIDEO_KBPS = 800;
+/** The README loop: clips of the trimmed video, each from a mark plus `after` seconds, `seconds` long. */
+const PREVIEW = {
+  fps: 8,
+  width: 720,
+  clips: [
+    { from: 'borders', after: 0.8, seconds: 3.5 },
+    { from: 'gallery', after: 1.5, seconds: 1.5 },
+    { from: 'bands', after: 1, seconds: 2 },
+    { from: 'roads', after: 6, seconds: 2 },
+    { from: 'trade', after: 4, seconds: 2 },
+    { from: 'compare', after: 7, seconds: 2.5 },
+    { from: 'fossils', after: 5, seconds: 2 },
+  ],
+};
 /** The frame of the poster: a moment that shows the map, the timeline and the open panel. */
 const POSTER_AT = 'meanwhile';
 
@@ -44,20 +60,32 @@ export const CUES = [
   { id: 'drag', it: '1 · La linea del tempo. Trascinala per cambiare anno.', en: '1 · The timeline. Drag it to change the year.' },
   { id: 'zoom-time', it: 'La rotella sulla linea del tempo stringe o allarga il periodo.', en: 'The mouse wheel on the timeline narrows or widens the period.' },
   { id: 'play', it: 'Riproduci fa scorrere gli anni; premi di nuovo per fermarli.', en: 'Play (Riproduci) runs the years; press it again to stop.' },
-  { id: 'zoom-map', it: '2 · La mappa. Rotella o pizzico per ingrandire.', en: '2 · The map. Wheel or pinch to zoom in.' },
-  { id: 'pan', it: 'Trascina per spostarti.', en: 'Drag to move around.' },
+  { id: 'zoom-map', it: '2 · La mappa. Rotella o pizzico per ingrandire, trascina per spostarti.', en: '2 · The map. Wheel or pinch to zoom in, drag to move around.' },
   { id: 'borders', it: 'I confini cambiano con l’anno. Clicca la data per scriverne uno.', en: 'The borders change with the year. Click the date to type one.' },
-  { id: 'event', it: '3 · Clicca un evento sulla mappa.', en: '3 · Click an event on the map.' },
-  { id: 'panel', it: 'Il pannello mostra data, luogo, foto e fonti.', en: 'The panel shows the date, the place, photos and sources.' },
-  { id: 'expand', it: '4 · Espandi allarga il pannello.', en: '4 · Expand (Espandi) widens the panel.' },
+  { id: 'polity', it: 'Clicca un territorio: anni, fonte e certezza del confine, eventi collegati.', en: 'Click a territory: its years, its source, how certain the border is, related events.' },
+  { id: 'flat', it: 'Globo o Mappa piana: scegli tu la proiezione.', en: 'Globe (Globo) or flat map (Mappa piana): you choose the projection.' },
+  { id: 'event', it: '3 · Clicca un evento sulla mappa: data, luogo e fonti.', en: '3 · Click an event on the map: its date, place and sources.' },
+  { id: 'gallery', it: 'Le immagini si aprono in grande, con autore e licenza.', en: 'Images open large, with their author and licence.' },
+  { id: 'expand', it: '4 · Espandi allarga il pannello «Qui e nel frattempo».', en: '4 · Expand (Espandi) widens the “Here and meanwhile” panel.' },
   { id: 'meanwhile', it: '«Nel frattempo» dice cosa accadeva altrove nel mondo.', en: '“Meanwhile” (Nel frattempo) tells what was happening elsewhere.' },
-  { id: 'collapse', it: 'Riduci lo riporta alla larghezza di prima.', en: 'Collapse (Riduci) brings it back.' },
-  { id: 'journeys', it: '5 · Percorsi apre i viaggi guidati.', en: '5 · Journeys (Percorsi) opens the guided journeys.' },
+  { id: 'bands', it: 'Dieci fasce, una per regione: quanti eventi, quali, e come si collegano.', en: 'Ten bands, one per region: how many events, which ones, and how they link.' },
+  { id: 'search', it: '5 · Cerca un luogo, un evento, una persona o una data.', en: '5 · Search for a place, an event, a person or a date.' },
+  { id: 'person', it: 'Ogni persona ha la sua scheda, con ritratto, eventi e luoghi.', en: 'Each person has a view, with a portrait, events and places.' },
+  { id: 'places', it: '6 · Ingrandisci fino alla città: i quadratini sono i luoghi.', en: '6 · Zoom in to a city: the small squares are places.' },
+  { id: 'milan', it: 'A Milano, sotto i confini di allora, le strade di oggi.', en: 'In Milan, today’s streets lie under the borders of the time.' },
+  { id: 'roads', it: '7 · Livelli accende altri dati: qui le strade romane.', en: '7 · Layers (Livelli) turns on more data: here, the Roman roads.' },
+  { id: 'monks', it: 'Movimenti: dalle abbazie madri alle figlie, nel XII secolo.', en: 'Movements (Movimenti): from mother abbeys to daughter houses, in the 12th century.' },
+  { id: 'trade', it: 'E i viaggi della Compagnia olandese delle Indie orientali.', en: 'And the voyages of the Dutch East India Company.' },
+  { id: 'compare', it: '8 · Confronta: due luoghi affiancati, nello stesso anno.', en: '8 · Compare (Confronta): two places side by side, in the same year.' },
+  { id: 'journeys', it: '9 · Percorsi apre i viaggi guidati.', en: '9 · Journeys (Percorsi) opens the guided journeys.' },
   { id: 'step', it: 'Ogni tappa porta mappa e data al punto giusto; la freccia passa alla successiva.', en: 'Each step sets the map and the date; the arrow goes to the next one.' },
-  { id: 'search', it: '6 · Cerca un luogo, un evento, una persona o una data.', en: '6 · Search for a place, an event, a person or a date.' },
-  { id: 'layers', it: 'Livelli accende e spegne ciò che la mappa mostra.', en: 'Layers (Livelli) turns what the map shows on and off.' },
-  { id: 'dress', it: '«Come si vestiva»: abiti dei musei per luogo ed epoca.', en: '“How people dressed” (Come si vestiva): museum clothing for the place and time.' },
-  { id: 'end', it: 'Tutto viene da fonti reali con licenza. Buon viaggio nel tempo.', en: 'Everything comes from real, licensed sources. Enjoy the journey.' },
+  { id: 'dress', it: '10 · «Come si vestiva»: abiti e tessuti dei musei, per luogo ed epoca.', en: '10 · “How people dressed” (Come si vestiva): museum clothing and textiles for the place and time.' },
+  { id: 'cosmos', it: '11 · Il tempo profondo: indietro fino al Big Bang.', en: '11 · Deep time: all the way back to the Big Bang.' },
+  { id: 'paleo', it: 'I continenti si spostano: 150 milioni di anni fa.', en: 'The continents move: 150 million years ago.' },
+  { id: 'fossils', it: 'Con i Fossili accesi: dove sono stati trovati, e i primi fossili noti.', en: 'With Fossils (Fossili) on: where they were found, and the first known fossils.' },
+  { id: 'credits', it: 'Crediti elenca ogni fonte e ogni licenza.', en: 'Credits (Crediti) lists every source and every licence.' },
+  { id: 'language', it: 'Tutto in italiano e in inglese.', en: 'Everything in Italian and in English.' },
+  { id: 'end', it: 'L’indirizzo conserva la vista esatta: copialo per condividerla. Buon viaggio nel tempo.', en: 'The address keeps the exact view: copy it to share it. Enjoy the journey.' },
 ];
 
 function arg(name, fallback = undefined) {
@@ -135,7 +163,7 @@ const CURSOR_SCRIPT = `(() => {
 
 // --- Human-paced input ----------------------------------------------------------------------------
 
-function pacer(page) {
+export function pacer(page) {
   let at = { x: SIZE.width / 2, y: SIZE.height / 2 };
   const wait = (ms) => page.waitForTimeout(ms);
   const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
@@ -220,7 +248,8 @@ async function settle(page, ms = 600) {
 async function eventsWithPhoto(page, near, avoid) {
   return page.evaluate(async ({ near, avoid }) => {
     const map = window.__map;
-    const markers = (window.__events?.markers ?? []).filter((m) => !m.hidden);
+    // `hidden` on a marker counts the events behind it (its halo): the marker itself is always drawn.
+    const markers = window.__events?.markers ?? [];
     const rect = map.getCanvas().getBoundingClientRect();
     const onScreen = markers
       .map((m) => ({ m, p: map.project([m.lon, m.lat]) }))
@@ -239,180 +268,436 @@ async function eventsWithPhoto(page, near, avoid) {
   }, { near, avoid });
 }
 
-async function scenario(page, base, lang, mark) {
-  const p = pacer(page);
-  const tid = (id) => page.getByTestId(id);
-  await page.goto(`${base}/#t=1500&c=14,32&z=1.7&lang=${lang}`);
-  await tid('map-controls').waitFor({ state: 'visible', timeout: 90_000 });
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+/**
+ * Clears what a scene leaves behind and the address does not hold: the selection and the search text.
+ * `setPanel` resets the panel's scroll when it closes it.
+ */
+async function tidy(page) {
   await page.evaluate(() => {
-    // The hint belongs to a first visit, not to the guide itself.
-    try { localStorage.setItem('diorama.guide.hint', 'dismissed'); } catch {}
-    document.querySelector('[data-testid="guide-hint-dismiss"]')?.click();
+    for (const id of ['event-clear', 'polity-clear', 'flow-clear', 'road-clear']) document.querySelector(`[data-testid="${id}"]`)?.click();
+    const input = document.querySelector('[data-testid="search-input"]');
+    if (input?.value) {
+      // React listens to the native setter's `input` event, not to a plain assignment.
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   });
+}
+
+/** Covers the page with the sea's colour, or uncovers it. A manual popover, so it also covers an open dialog. */
+async function curtain(page, on) {
+  await page.evaluate((show) => {
+    let sheet = document.getElementById('guide-curtain');
+    if (!sheet) {
+      sheet = document.createElement('div');
+      sheet.id = 'guide-curtain';
+      sheet.setAttribute('popover', 'manual');
+      sheet.setAttribute('aria-hidden', 'true');
+      Object.assign(sheet.style, {
+        position: 'fixed', inset: '0', width: '100vw', height: '100vh', maxWidth: 'none', maxHeight: 'none', margin: '0', padding: '0',
+        border: '0', background: '#c8d4d6', opacity: '0', transition: 'opacity 220ms ease-in-out', pointerEvents: 'none',
+      });
+      document.body.appendChild(sheet);
+    }
+    if (show) sheet.showPopover();
+    // Read a layout value first, so the change of opacity is a transition and not a jump.
+    void sheet.offsetWidth;
+    sheet.style.opacity = show ? '1' : '0';
+  }, on);
+  await page.waitForTimeout(260);
+  if (!on) await page.evaluate(() => document.getElementById('guide-curtain')?.hidePopover());
+}
+
+/**
+ * Cuts to another view behind a short fade: tidies up, then opens it through the address, as a shared link does. Without the
+ * fade the new date shows for a moment over the old borders.
+ */
+async function view(page, hash, ms = 900) {
+  await curtain(page, true);
+  await tidy(page);
+  await page.evaluate((h) => {
+    const lang = /[#&]lang=(\w+)/.exec(window.location.hash)?.[1];
+    window.location.hash = lang && !/(^|&)lang=/.test(h) ? `${h}&lang=${lang}` : h;
+  }, hash);
+  await page.getByTestId('timeline-axis').waitFor({ state: 'visible', timeout: 30_000 });
+  await settle(page, 500);
+  await curtain(page, false);
+  await page.waitForTimeout(ms / 2);
+}
+
+/** The screen point of a longitude and latitude on the (left) map. */
+function pointAt(page, lon, lat) {
+  return page.evaluate(([x, y]) => {
+    const r = window.__map.getCanvas().getBoundingClientRect();
+    const q = window.__map.project([x, y]);
+    return { x: r.left + q.x, y: r.top + q.y };
+  }, [lon, lat]);
+}
+
+/** Types a date in the date field over the timeline. */
+async function typeDate(page, p, text) {
+  await p.clickOn(page.getByTestId('timeline-date'));
+  await page.getByTestId('timeline-date-input').waitFor({ state: 'visible' });
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type(text, { delay: 90 });
+  await p.wait(200);
+  await page.keyboard.press('Enter');
+}
+
+/** Scrolls the panel back to its top. It must be open: a closed panel has no scroll to set, and keeps the old one for later. */
+function panelToTop(page) {
+  return page.getByTestId('panel').evaluate((panel) => {
+    for (const e of [panel, ...panel.querySelectorAll('*')]) if (e.scrollTop > 0) e.scrollTop = 0;
+  });
+}
+
+async function setPanel(page, p, open) {
+  const now = await page.getByTestId('panel').evaluate((e) => e.classList.contains('open'));
+  if (now === open) return;
+  if (!open) await panelToTop(page);
+  await p.clickOn(page.getByTestId('panel-toggle'));
+}
+
+/** Scrolls a part of the panel into view at a reading pace, not in one jump. */
+async function scrollTo(page, p, locator, block = 'start') {
+  await locator.waitFor({ state: 'attached', timeout: 30_000 });
+  await locator.evaluate((e, b) => e.scrollIntoView({ behavior: 'smooth', block: b }), block);
+  await p.wait(900);
+}
+
+async function toggleLayer(page, p, id) {
+  await p.clickOn(page.getByTestId('layers-open'));
+  await p.wait(300);
+  await p.clickOn(page.getByTestId(`layer-${id}`));
+  await p.wait(400);
+  await p.clickOn(page.getByTestId('layers-open'));
+}
+
+/**
+ * The chapters, in order. `hash` is the view each one opens on, and `cue` its first caption, which starts with the cut to
+ * that view. `run` gets the page, the pacer and `mark`, which starts the caption of an ID. A chapter closes the menus, the
+ * dialogs and the panel it opened.
+ */
+export const CHAPTERS = [
+  {
+    id: 'time',
+    cue: 'intro',
+    hash: 't=1500&s=200&c=14,32&z=1.7',
+    async run(page, p, mark) {
+      await p.moveTo(720, 380);
+      await p.wait(4000);
+      const axis = await p.centre(page.getByTestId('timeline-axis'));
+      mark('drag');
+      await p.drag(axis.x, axis.y, axis.x - 260, axis.y, 2200);
+      await p.wait(200);
+      await p.drag(axis.x - 40, axis.y, axis.x + 180, axis.y, 1600);
+      await p.wait(400);
+      mark('zoom-time');
+      await p.wheel(axis.x + 120, axis.y, -200, 5, 220);
+      await p.wait(700);
+      await p.wheel(axis.x + 120, axis.y, 200, 5, 220);
+      await p.wait(400);
+      mark('play');
+      await p.clickOn(page.getByTestId('timeline-play'));
+      await p.wait(3800);
+      await p.clickOn(page.getByTestId('timeline-play'));
+      await settle(page, 300);
+    },
+  },
+  {
+    id: 'map',
+    cue: 'zoom-map',
+    hash: 't=1500&s=200&c=14,32&z=1.7',
+    async run(page, p, mark) {
+      const europe = await pointAt(page, 12, 47);
+      await p.wheel(europe.x, europe.y, -240, 9, 180);
+      await settle(page, 300);
+      await p.drag(760, 420, 660, 440, 1300);
+      await settle(page, 300);
+      mark('borders');
+      const axis = await p.centre(page.getByTestId('timeline-axis'));
+      await p.drag(axis.x, axis.y, axis.x + 330, axis.y, 3200);
+      await settle(page, 300);
+      await typeDate(page, p, '1580');
+      await settle(page, 800);
+      mark('polity');
+      const poland = await pointAt(page, 26, 52);
+      await p.click(poland.x, poland.y);
+      await page.getByTestId('polity').waitFor({ state: 'visible', timeout: 30_000 });
+      await p.wait(600);
+      await p.hover(page.getByTestId('polity-years'));
+      await p.wait(900);
+      await p.clickOn(page.getByTestId('polity-events-toggle'));
+      await p.wait(1900);
+      await p.clickOn(page.getByTestId('polity-events-toggle'));
+      await setPanel(page, p, false);
+      mark('flat');
+      await view(page, 't=1580&s=200&c=20,30&z=1.6', 500);
+      await p.clickOn(page.getByTestId('projection-flat'));
+      await settle(page, 1700);
+      await p.clickOn(page.getByTestId('projection-globe'));
+      await settle(page, 700);
+    },
+  },
+  {
+    id: 'event',
+    cue: 'event',
+    hash: 't=1580&s=200&c=12,47&z=4',
+    async run(page, p, mark) {
+      const canvas = await page.evaluate(() => window.__map.getCanvas().getBoundingClientRect().toJSON());
+      // The markers of the new date may still be on their way (always in the warm-up run): look again for up to 20 s.
+      let candidates = [];
+      for (let tries = 0; tries < 40 && candidates.length === 0; tries++) {
+        if (tries > 0) await p.wait(500);
+        candidates = await eventsWithPhoto(page, { x: canvas.left + canvas.width / 2, y: canvas.top + canvas.height / 2 }, SIZE.width - 520);
+      }
+      if (candidates.length === 0) throw new Error('no event with a photo and sources on screen for the chapter "event"');
+      const pick = candidates[0];
+      console.log(`event: ${pick.id} ${pick.title}`);
+      await p.moveTo(pick.x - 80, pick.y - 50);
+      await p.wait(200);
+      await p.click(pick.x, pick.y);
+      await page.getByTestId('event').waitFor({ state: 'visible', timeout: 30_000 });
+      await settle(page, 600);
+      await p.hover(page.getByTestId('event-sources'));
+      await p.wait(1800);
+      mark('gallery');
+      const photo = page.getByTestId('photo-open').first();
+      await scrollTo(page, p, photo, 'center');
+      await p.clickOn(photo);
+      await page.getByTestId('photo-lightbox').waitFor({ state: 'visible', timeout: 30_000 });
+      await p.wait(1000);
+      await p.hover(page.getByTestId('photo-lightbox-credit'));
+      await p.wait(1600);
+      await p.clickOn(page.getByTestId('photo-lightbox-close'));
+      await p.wait(300);
+
+      mark('expand');
+      await view(page, 't=1580&s=200&c=12,47&z=4', 200);
+      await setPanel(page, p, true);
+      await p.wait(700);
+      await p.clickOn(page.getByTestId('panel-expand'));
+      await p.wait(2200);
+      mark('meanwhile');
+      const elsewhere = page.getByTestId('list-meanwhile');
+      await scrollTo(page, p, elsewhere);
+      await p.hover(elsewhere.getByTestId('list-row').nth(1));
+      await p.wait(2600);
+      mark('bands');
+      await scrollTo(page, p, page.getByTestId('band-rows'), 'center');
+      const pin = page.getByTestId('band-pin').nth(4);
+      await p.hover(pin);
+      await p.wait(1500);
+      await p.hover(page.getByTestId('band-goto').nth(5));
+      await p.wait(1500);
+      await p.clickOn(page.getByTestId('panel-expand'));
+      await setPanel(page, p, false);
+    },
+  },
+  {
+    id: 'search',
+    cue: 'search',
+    hash: 't=1500&s=200&c=11,44&z=4.6',
+    async run(page, p, mark) {
+      await p.clickOn(page.getByTestId('search-input'));
+      await page.keyboard.type('Leonardo da Vinci', { delay: 90 });
+      const option = page.getByRole('option').first();
+      await option.waitFor({ state: 'visible', timeout: 30_000 });
+      await p.wait(900);
+      mark('person');
+      await p.clickOn(option);
+      await page.getByTestId('person-born').waitFor({ state: 'visible', timeout: 30_000 });
+      await settle(page, 700);
+      await p.hover(page.getByTestId('person-born'));
+      await p.wait(700);
+      await scrollTo(page, p, page.getByTestId('photo-open').first(), 'center');
+      await p.wait(1600);
+      await scrollTo(page, p, page.getByTestId('person-events-row').first(), 'center');
+      await p.wait(1400);
+      await setPanel(page, p, false);
+    },
+  },
+  {
+    id: 'city',
+    cue: 'places',
+    hash: 't=100&s=200&c=12.482,41.893&z=11.6',
+    async run(page, p, mark) {
+      await p.wait(900);
+      const place = await pointAt(page, 12.4764, 41.9061); // Ara Pacis
+      await p.click(place.x, place.y);
+      await page.getByTestId('place-type').waitFor({ state: 'visible', timeout: 30_000 });
+      await p.wait(2400);
+      await setPanel(page, p, false);
+      mark('milan');
+      await view(page, 't=1805&s=200&c=9.19,45.465&z=11', 700);
+      await p.wheel(720, 380, -240, 5, 220);
+      await settle(page, 1800);
+    },
+  },
+  {
+    id: 'layers',
+    cue: 'roads',
+    hash: 't=120&s=200&c=16,42&z=5.2',
+    async run(page, p, mark) {
+      await toggleLayer(page, p, 'roads');
+      await settle(page, 700);
+      await p.wheel(720, 420, -200, 3, 220);
+      await settle(page, 1300);
+      await toggleLayer(page, p, 'roads');
+      mark('monks');
+      await view(page, 't=1150&s=200&c=5,47&z=4.6', 300);
+      await toggleLayer(page, p, 'flows');
+      await settle(page, 1000);
+      await p.moveTo(760, 380);
+      await p.wait(1600);
+      mark('trade');
+      await view(page, 't=1720&s=200&c=60,5&z=2&l=flows', 1000);
+      await p.click(620, 558);
+      await page.getByTestId('flow-panel').waitFor({ state: 'visible', timeout: 30_000 });
+      await settle(page, 800);
+      await p.hover(page.getByTestId('flow-when'));
+      await p.wait(2200);
+      await setPanel(page, p, false);
+    },
+  },
+  {
+    id: 'compare',
+    cue: 'compare',
+    hash: 't=1500&s=400&c=12,46&z=4',
+    async run(page, p) {
+      await p.clickOn(page.getByTestId('compare-toggle'));
+      await page.getByTestId('map-canvas-b').waitFor({ state: 'visible', timeout: 30_000 });
+      await settle(page, 700);
+      await p.wheel(1080, 420, 200, 2, 200);
+      await p.drag(1330, 420, 800, 400, 1300);
+      await p.drag(1280, 420, 860, 400, 1200);
+      await settle(page, 500);
+      const axis = await p.centre(page.getByTestId('timeline-axis'));
+      await p.drag(axis.x, axis.y, axis.x + 420, axis.y, 2800);
+      await settle(page, 900);
+      await p.clickOn(page.getByTestId('compare-close'));
+      await p.wait(300);
+    },
+  },
+  {
+    id: 'journey',
+    cue: 'journeys',
+    hash: 't=1500&s=200&c=0,35&z=2.4',
+    async run(page, p, mark) {
+      await p.clickOn(page.getByTestId('journeys-open'));
+      const row = page.locator('[data-testid^="journey-open-"]').first();
+      await row.waitFor({ state: 'visible', timeout: 30_000 });
+      await p.wait(600);
+      await p.clickOn(row);
+      await page.getByTestId('journey').waitFor({ state: 'visible', timeout: 30_000 });
+      await settle(page, 1500);
+      mark('step');
+      await p.hover(page.getByTestId('journey-caption'));
+      await p.wait(700);
+      await p.clickOn(page.getByTestId('journey-next'));
+      await settle(page, 2100);
+      await p.clickOn(page.getByTestId('journey-next'));
+      await settle(page, 2100);
+      await p.clickOn(page.getByTestId('journey-leave'));
+      await settle(page, 200);
+      await setPanel(page, p, false);
+    },
+  },
+  {
+    id: 'dress',
+    cue: 'dress',
+    hash: 't=1750&s=200&c=-1,50&z=4.6',
+    async run(page, p) {
+      await setPanel(page, p, true);
+      const dress = page.getByTestId('panel-dress');
+      await scrollTo(page, p, dress);
+      await p.hover(page.getByTestId('dress-open').nth(0));
+      await p.wait(500);
+      await p.clickOn(page.getByTestId('dress-open').nth(0));
+      await page.getByTestId('dress-lightbox').waitFor({ state: 'visible', timeout: 30_000 });
+      await p.wait(1600);
+      await p.clickOn(page.getByTestId('dress-next'));
+      await p.wait(1600);
+      await p.clickOn(page.getByTestId('dress-close'));
+      await setPanel(page, p, false);
+    },
+  },
+  {
+    id: 'deep',
+    cue: 'cosmos',
+    hash: 't=1750&s=200&c=10,20&z=1.6',
+    async run(page, p, mark) {
+      await typeDate(page, p, '13,7 miliardi di anni fa');
+      await page.getByTestId('cosmos').waitFor({ state: 'visible', timeout: 30_000 });
+      await p.wait(500);
+      await p.hover(page.getByTestId('cosmos-epochs'));
+      await p.wait(2600);
+      mark('paleo');
+      await typeDate(page, p, '150 milioni di anni fa');
+      await page.getByTestId('map-controls').waitFor({ state: 'visible', timeout: 30_000 });
+      await settle(page, 900);
+      await p.drag(760, 480, 640, 500, 2200);
+      await settle(page, 700);
+      mark('fossils');
+      await view(page, 't=-66000000&c=0,10&z=1.6&p=flat', 700);
+      await toggleLayer(page, p, 'life');
+      await settle(page, 700);
+      await setPanel(page, p, true);
+      await p.wait(700);
+      await p.hover(page.getByTestId('life-heading'));
+      await p.wait(2600);
+      await toggleLayer(page, p, 'life');
+      await setPanel(page, p, false);
+    },
+  },
+  {
+    id: 'end',
+    cue: 'credits',
+    hash: 't=2024.99&s=100&c=12,30&z=2&p=globe',
+    async run(page, p, mark) {
+      await p.clickOn(page.getByTestId('credits-open'));
+      await page.getByTestId('credits').waitFor({ state: 'visible', timeout: 30_000 });
+      await p.wait(700);
+      await p.wheel(720, 560, 180, 8, 200);
+      await p.wait(600);
+      await page.keyboard.press('Escape');
+      await p.wait(300);
+      mark('language');
+      await p.clickOn(page.getByTestId('lang-en'));
+      await p.wait(1700);
+      await p.clickOn(page.getByTestId('lang-it'));
+      await p.wait(500);
+      mark('end');
+      await p.moveTo(720, 420);
+      await p.wait(5400);
+    },
+  },
+];
+
+/** Loads the page on the first chapter's view, then runs the chapters. `mark` gets `start`, every caption ID, then `stop`. */
+export async function scenario(page, base, lang, mark, chapters = CHAPTERS) {
+  const p = pacer(page);
+  // The hint belongs to a first visit, not to the guide itself.
+  await page.addInitScript(() => {
+    try { localStorage.setItem('diorama.guide.hint', 'dismissed'); } catch {}
+  });
+  await page.goto(`${base}/#${chapters[0].hash}&lang=${lang}`);
+  await page.getByTestId('map-controls').waitFor({ state: 'visible', timeout: 90_000 });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await settle(page, 1500);
   await page.mouse.move(SIZE.width / 2, SIZE.height / 2);
-
-  // Intro.
   mark('start');
-  mark('intro');
-  await p.moveTo(720, 380);
-  await p.wait(2200);
-
-  // 1. The timeline: drag, zoom, Play.
-  const axis = await p.centre(tid('timeline-axis'));
-  mark('drag');
-  await p.drag(axis.x, axis.y, axis.x - 260, axis.y, 2200);
-  await p.wait(300);
-  await p.drag(axis.x - 40, axis.y, axis.x + 180, axis.y, 1600);
-  await p.wait(500);
-  mark('zoom-time');
-  await p.wheel(axis.x + 120, axis.y, -200, 5, 220);
-  await p.wait(800);
-  await p.wheel(axis.x + 120, axis.y, 200, 5, 220);
-  await p.wait(500);
-  mark('play');
-  await p.clickOn(tid('timeline-play'));
-  await p.wait(3800);
-  await p.clickOn(tid('timeline-play'));
-  await settle(page, 300);
-
-  // 2. The map: zoom, pan, borders through time.
-  const europe = await page.evaluate(() => {
-    const r = window.__map.getCanvas().getBoundingClientRect();
-    const q = window.__map.project([12, 47]);
-    return { x: r.left + q.x, y: r.top + q.y };
-  });
-  mark('zoom-map');
-  await p.wheel(europe.x, europe.y, -240, 5, 220);
-  await settle(page, 500);
-  mark('pan');
-  await p.drag(760, 420, 600, 470, 1500);
-  await settle(page, 400);
-  mark('borders');
-  const axis2 = await p.centre(tid('timeline-axis'));
-  await p.drag(axis2.x, axis2.y, axis2.x + 300, axis2.y, 3200);
-  await settle(page, 400);
-  await p.drag(axis2.x + 300, axis2.y, axis2.x + 120, axis2.y, 1600);
-  await settle(page, 300);
-  // A drag lands on a slightly different year each run; typing the year makes scene 3 the same every time.
-  await p.clickOn(tid('timeline-date'));
-  await tid('timeline-date-input').waitFor({ state: 'visible' });
-  await page.keyboard.press('ControlOrMeta+A');
-  await page.keyboard.type('1580', { delay: 120 });
-  await page.keyboard.press('Enter');
-  await settle(page, 900);
-
-  // 3. An event: the panel, its photo and sources.
-  const canvas = await page.evaluate(() => window.__map.getCanvas().getBoundingClientRect().toJSON());
-  // The markers of the new date may still be on their way (always in the warm-up run): look again for up to 20 s.
-  let candidates = [];
-  for (let tries = 0; tries < 40 && candidates.length === 0; tries++) {
-    if (tries > 0) await p.wait(500);
-    candidates = await eventsWithPhoto(page, { x: canvas.left + canvas.width / 2, y: canvas.top + canvas.height / 2 }, SIZE.width - 520);
+  for (const [i, chapter] of chapters.entries()) {
+    // The caption changes with the cut, not after the new view has settled.
+    mark(chapter.cue);
+    if (i > 0) await view(page, `${chapter.hash}&lang=${lang}`);
+    try {
+      await chapter.run(page, p, mark);
+    } catch (e) {
+      throw new Error(`chapter "${chapter.id}": ${e instanceof Error ? e.message : e}`, { cause: e });
+    }
   }
-  if (candidates.length === 0) {
-    const state = await page.evaluate(() => ({
-      date: document.querySelector('[data-testid="timeline-date"]')?.textContent,
-      zoom: window.__map.getZoom(),
-      center: window.__map.getCenter(),
-      markers: (window.__events?.markers ?? []).length,
-    }));
-    await page.screenshot({ path: join(root, 'guide-out', 'scene3-failed.png') });
-    throw new Error(`no event with a photo and sources on screen for scene 3: ${JSON.stringify(state)}`);
-  }
-  const pick = candidates[0];
-  console.log(`scene 3: ${pick.id} ${pick.title}`);
-  mark('event');
-  await p.moveTo(pick.x - 80, pick.y - 50);
-  await p.wait(300);
-  await p.click(pick.x, pick.y);
-  await tid('event').waitFor({ state: 'visible', timeout: 30_000 });
-  await settle(page, 300);
-  mark('panel');
-  await p.hover(tid('event-sources'));
-  await p.wait(1500);
-  await tid('event-photo').waitFor({ state: 'visible', timeout: 30_000 }).catch(() => {});
-  await p.hover(tid('event-photo').or(tid('event-title')).first());
-  await p.wait(1800);
-
-  // 4. The panel: Expand, Meanwhile, Collapse.
-  mark('expand');
-  await p.clickOn(tid('panel-expand'));
-  await p.wait(1300);
-  mark('meanwhile');
-  const meanwhile = page.locator('#list-meanwhile-heading, [data-testid="panel-context"] h2').first();
-  await p.hover(meanwhile);
-  await p.wait(500);
-  const context = await p.centre(tid('panel-context'));
-  for (let i = 0; i < 4; i++) {
-    await p.wheel(context.x, context.y + 80, 160, 1);
-    await p.wait(300);
-  }
-  await p.wait(700);
-  mark('collapse');
-  await p.clickOn(tid('panel-expand'));
-  await p.wait(900);
-  // A journey selects its own events: the event above is cleared first.
-  const clear = tid('event-clear');
-  if (await clear.isVisible()) {
-    await clear.scrollIntoViewIfNeeded();
-    await p.clickOn(clear);
-  }
-
-  // 5. A guided journey, two steps.
-  mark('journeys');
-  await p.clickOn(tid('journeys-open'));
-  const row = page.locator('[data-testid^="journey-open-"]').first();
-  await row.waitFor({ state: 'visible', timeout: 30_000 });
-  await p.wait(600);
-  await p.clickOn(row);
-  await tid('journey').waitFor({ state: 'visible', timeout: 30_000 });
-  await settle(page, 1800);
-  mark('step');
-  await p.hover(tid('journey-caption'));
-  await p.wait(900);
-  await p.clickOn(tid('journey-next'));
-  await settle(page, 2400);
-  await p.clickOn(tid('journey-leave'));
-  await settle(page, 400);
-
-  // 6. Search, Layers, "How they dressed".
-  mark('search');
-  await p.clickOn(tid('search-input'));
-  await page.keyboard.type('Firenze', { delay: 120 });
-  const option = page.getByRole('option').first();
-  await option.waitFor({ state: 'visible', timeout: 30_000 });
-  await p.wait(600);
-  await p.clickOn(option);
-  await settle(page, 1600);
-  mark('layers');
-  await p.clickOn(tid('layers-open'));
-  await p.wait(500);
-  const roads = tid('layer-roads');
-  await p.clickOn(roads);
-  await settle(page, 1200);
-  await p.clickOn(roads);
-  await p.wait(300);
-  await p.clickOn(tid('layers-open'));
-  await p.wait(300);
-  mark('dress');
-  if (!(await tid('panel').evaluate((e) => e.classList.contains('open')))) await p.clickOn(tid('panel-toggle'));
-  const dress = tid('panel-dress');
-  await dress.waitFor({ state: 'attached', timeout: 30_000 });
-  await dress.scrollIntoViewIfNeeded();
-  await p.wait(400);
-  await p.hover(dress);
-  await p.wait(600);
-  const item = tid('dress-open').first();
-  await p.clickOn(item);
-  await tid('dress-lightbox').waitFor({ state: 'visible', timeout: 30_000 });
-  await p.wait(1800);
-  await p.clickOn(tid('dress-close'));
-  await p.wait(500);
-  mark('end');
-  await p.moveTo(720, 420);
-  await p.wait(3000);
   mark('stop');
 }
 
@@ -465,7 +750,10 @@ function encode(out, scenes) {
   rmSync(frames, { recursive: true, force: true });
   mkdirSync(frames);
   run(ff, ['-y', '-loglevel', 'error', '-i', video, '-ss', String(marks[POSTER_AT] + 1.2), '-frames:v', '1', '-c:v', 'png', join(out, 'poster.png')]);
-  run(ff, ['-y', '-loglevel', 'error', '-i', video, '-ss', String(marks[PREVIEW.from]), '-t', String(PREVIEW.seconds), '-vf', `scale=${PREVIEW.width}:-2`, '-r', String(PREVIEW.fps), '-c:v', 'png', join(frames, '%03d.png')]);
+  PREVIEW.clips.forEach((clip, i) => {
+    const name = join(frames, `${String(i).padStart(2, '0')}-%03d.png`);
+    run(ff, ['-y', '-loglevel', 'error', '-i', video, '-ss', String(marks[clip.from] + clip.after), '-t', String(clip.seconds), '-vf', `scale=${PREVIEW.width}:-2`, '-r', String(PREVIEW.fps), '-c:v', 'png', name]);
+  });
   const media = join(root, 'docs', 'media');
   mkdirSync(media, { recursive: true });
   const py = process.env.DIORAMA_PYTHON || join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
@@ -498,7 +786,9 @@ async function record(out, base, lang, headed) {
   rmSync(rawDir, { recursive: true, force: true });
   const context = await chromium.launchPersistentContext(profile, {
     headless: !headed,
-    args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--hide-scrollbars'],
+    // The full Chromium, not the headless shell, which has no GPU.
+    channel: 'chromium',
+    args: [...GPU_ARGS, '--enable-gpu', '--ignore-gpu-blocklist', '--hide-scrollbars'],
     viewport: SIZE,
     screen: SIZE,
     deviceScaleFactor: 1,

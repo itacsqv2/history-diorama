@@ -2,9 +2,9 @@
 
 **Esplora il mondo attraverso il tempo.**
 
-[![Un ciclo di 12 secondi dalla guida video: la linea del tempo si muove e i confini dell'Europa cambiano con l'anno](docs/media/guide-preview.webp)](https://diorama.chscq.info/?guide#lang=it)
+[![Un breve ciclo dalla guida video: i confini che cambiano con l'anno, una foto, le fasce per regione, le strade romane, i viaggi della Compagnia olandese delle Indie orientali, due mappe affiancate e i fossili](docs/media/guide-preview.webp)](https://diorama.chscq.info/?guide#lang=it)
 
-*Clicca il ciclo per guardare la guida completa di 1:28 sul sito. La sezione [Guida](#guida) dice cosa mostra.*
+*Clicca il ciclo per guardare la guida completa di 4:07 sul sito. La sezione [Guida](#guida) dice cosa mostra.*
 
 DIORAMA è un'applicazione web pubblica che funziona come un atlante del mondo con una quarta dimensione: il tempo. Una mappa a tutto schermo è l'interfaccia principale e una timeline è sempre a portata di mano. Sposta la data e confini, città ed eventi sulla mappa cambiano di conseguenza. Fai zoom sulla mappa e cambia il dettaglio di ciò che vedi. Fai zoom sulla timeline e cambia la granularità degli eventi. I due zoom sono indipendenti: muoverne uno non sposta mai l'altro. Questo paragrafo descrive il prodotto finito; la sezione Stato dice cosa esiste oggi.
 
@@ -14,7 +14,7 @@ DIORAMA è un'applicazione web pubblica che funziona come un atlante del mondo c
 
 ## Guida
 
-Un video di 1:28, senza audio, mostra come muoversi in DIORAMA. Aprilo da **Guida** nella barra in alto (sul telefono, dal menu Livelli), oppure da un link:
+Un video di 4:07, senza audio, mostra tutte le funzioni principali di DIORAMA. È registrato sul sito il 28 dicembre 2026 (versione dei dati `2026-12-26b`). Aprilo da **Guida** nella barra in alto (sul telefono, dal menu Livelli), oppure da un link:
 
 - [Guarda con i sottotitoli in italiano](https://diorama.chscq.info/?guide#lang=it)
 - [Watch with English captions](https://diorama.chscq.info/?guide#lang=en)
@@ -22,11 +22,18 @@ Un video di 1:28, senza audio, mostra come muoversi in DIORAMA. Aprilo da **Guid
 Cosa mostra:
 
 1. La linea del tempo: trascinala per cambiare anno, usa la rotella per stringere o allargare il periodo e premi Riproduci.
-2. La mappa: zoom e spostamento, e i confini che cambiano con l'anno.
-3. Un evento: cliccalo sulla mappa; il pannello mostra data, luogo, foto e fonti.
-4. Il pannello: Espandi e Riduci, e «Nel frattempo», cosa accadeva altrove.
-5. Un percorso guidato dal menu Percorsi, due tappe.
-6. La ricerca, il menu Livelli e «Come si vestiva».
+2. La mappa: zoom e spostamento, i confini che cambiano con l'anno, una data scritta a mano, un territorio con la sua fonte e gli eventi collegati, globo o mappa piana.
+3. Un evento: cliccalo sulla mappa per data, luogo e fonti; le immagini si aprono in grande, con autore e licenza.
+4. Il pannello «Qui e nel frattempo»: Espandi, cosa accadeva altrove e le dieci fasce per regione.
+5. La ricerca, e la scheda di una persona con ritratto ed eventi.
+6. La scala della città: i luoghi di Roma e, a Milano, le strade di oggi sotto i confini.
+7. I livelli: strade romane, fondazioni monastiche e viaggi della Compagnia olandese delle Indie orientali.
+8. Confronta: due luoghi affiancati nello stesso anno.
+9. Un percorso guidato dal menu Percorsi, tre tappe.
+10. «Come si vestiva»: abiti dei musei per luogo ed epoca.
+11. Il tempo profondo: il Big Bang, i continenti di 150 milioni di anni fa e i fossili alla fine del Cretaceo.
+
+Si chiude con i crediti, le due lingue e l'indirizzo, che conserva la vista esatta.
 
 `npm run guide:record` la registra di nuovo dal sito e scrive i file che il coordinatore carica su R2 ([docs/DEPLOY-CLOUDFLARE.it.md](docs/DEPLOY-CLOUDFLARE.it.md#la-guida-video)).
 
@@ -38,18 +45,18 @@ DIORAMA è in sviluppo attivo. È pubblico su <https://diorama.chscq.info>, su C
 |---|---|---|
 | M0 Discovery | Specifica di prodotto, progetto, ricerca sui dati, verifica delle licenze, prototipo di fattibilità | Completata e approvata |
 | M1 Fondamenta e confini | Modello del tempo, schema dati, snapshot dei dati bloccati, timeline, confini storici su mappa, crediti, URL condivisibile, italiano e inglese | Completata |
-| M2 Eventi e zoom semantico | Eventi geolocalizzati, ranking, clustering, dettaglio progressivo | Fatta: funzionano eventi, luoghi, dettaglio delle entità politiche, la striscia di densità della timeline, un Riprova per gli eventi che non si caricano e l'attivazione dei livelli |
+| M2 Eventi e zoom semantico | Eventi geolocalizzati, ranking, clustering, dettaglio progressivo | Fatta (chiusa il 2026-12-27): funzionano eventi, luoghi, dettaglio delle entità politiche, la striscia di densità della timeline, un Riprova per gli eventi che non si caricano e l'attivazione dei livelli |
 | M3 Nel frattempo, nel resto del mondo | Eventi contemporanei altrove, bilanciati per regioni e domini, ricerca, una vista di fiducia | Fatta: funzionano i pannelli Qui e Nel frattempo, la ricerca, la vista della persona, un filtro "Solo verificati" e i crediti completi |
-| M4 Arricchimento | Altri dataset, schede delle entità, fonti e media con licenze, confronto affiancato di due date | In gran parte fatta: funzionano le foto di eventi e luoghi con le loro licenze, le note del calendario giuliano sulle date e le chiavi stabili per le righe senza anno di fine. La modalità confronto (#158) mostra due aree affiancate alla stessa data; il confronto tra due date non è costruito, e il costo di GPU e memoria della seconda mappa non è ancora misurato |
+| M4 Arricchimento | Altri dataset, schede delle entità, fonti e media con licenze, confronto affiancato di due date | Fatta (chiusa il 2026-12-27): funzionano le foto di eventi e luoghi con le loro licenze, le note del calendario giuliano sulle date e le chiavi stabili per le righe senza anno di fine. La modalità confronto (#158) mostra due aree affiancate alla stessa data; il confronto tra due date non è costruito, e il costo di GPU e memoria della seconda mappa non è ancora misurato |
 | M5 Tempo profondo | Cosmologia, geologia, paleogeografia, evoluzione | Fatta (chiusa il 2026-12-19): la vista cosmologica, la scala dei tempi geologici, le slice di paleogeografia e il livello dei fossili |
 | M6 Pubblicazione | Accessibilità, sicurezza, prestazioni, SEO, deployment | Fatta (chiusa il 2026-12-21): movimento ridotto, annunci per gli screen reader, l'audit WCAG 2.2 AA, i metadati SEO, la prova della build offline, i budget di prestazioni, le licenze, gli header di sicurezza e la prova su un telefono vero |
 | M7 Migrazione a Cloudflare | Pages, i dati in R2, il dominio personalizzato | Fatta (chiusa il 2026-12-22): il sito è <https://diorama.chscq.info> |
-| M8 Flussi, percorsi, contemporaneità | Movimenti sulla mappa, percorsi guidati, ciò che accadeva nello stesso momento | In corso: funzionano viaggi, fondazioni monastiche, viaggi della Compagnia olandese delle Indie orientali, strade romane, percorsi guidati, fasce per regione con spilli e archi, e i primi fossili noti. Restano aperti migrazioni, commerci e diffusione (#270, #247 parte b) |
+| M8 Flussi, percorsi, contemporaneità | Movimenti sulla mappa, percorsi guidati, ciò che accadeva nello stesso momento | Fatta (chiusa il 2026-12-27): funzionano viaggi, fondazioni monastiche, viaggi della Compagnia olandese delle Indie orientali, strade romane, percorsi guidati, fasce per regione con spilli e archi, e i primi fossili noti. Migrazioni, altre rotte commerciali e diffusione delle culture non sono costruite |
 | M9 Immagini e vita quotidiana | Gallerie di immagini, ritratti, abiti | Fatta (chiusa il 2026-12-22): gallerie con lightbox, ritratti delle persone, "Come si vestivano" |
 
 Cosa esiste oggi: la timeline sempre visibile; i confini storici su globo o mappa piana, che cambiano con la data scelta; una vista crediti con tutte le fonti e le licenze; un URL condivisibile che ripristina data e vista; inglese e italiano; il modello del tempo e lo schema dei dati condivisi; una build riproducibile e offline dei dati completi a partire da snapshot bloccati; un deploy su Cloudflare Pages con i dati in un bucket R2 privato. Il tempo profondo, le immagini, i movimenti e i percorsi hanno sezioni proprie più sotto.
 
-Gli eventi sono il lavoro di M2: 15.705 eventi da Wikidata e dal database NOAA dei terremoti significativi sono ordinati per rilevanza e disegnati sulla mappa, pochi a zoom mondiale e più man mano che ingrandisci, mai più di 14 in una vista. Quelli nascosti da questo limite sono contati in un alone intorno all'evento più vicino. Seleziona un evento per vedere descrizione, date, precisione e fonti, e un link che lo ripristina. Una striscia sotto la timeline mostra quanti eventi cadono in ogni periodo; le tinte più scure indicano eventi più rilevanti. Quando alcuni dati degli eventi non si caricano, la pagina lo dice e offre Riprova. Da zoom 11 la mappa mostra i luoghi (più di 11.000) come quadratini vuoti; selezionane uno per vederne la storia. Quando più luoghi condividono lo stesso punto, la scheda del luogo dice quanti sono, e un altro clic o tocco sul punto, o "Luogo successivo qui", apre il successivo. Seleziona un'entità politica per vedere gli eventi e i luoghi collegati: prima gli eventi che i dati le collegano, poi quelli situati entro i suoi confini in quegli anni.
+Gli eventi sono il lavoro di M2: 15.705 eventi da Wikidata e dal database NOAA dei terremoti significativi sono ordinati per rilevanza e disegnati sulla mappa, pochi a zoom mondiale e più man mano che ingrandisci, mai più di 14 in una vista. Quelli nascosti da questo limite sono contati in un alone intorno all'evento più vicino. Seleziona un evento per vedere descrizione, date, precisione e fonti, e un link che lo ripristina. Una striscia sotto la timeline mostra quanti eventi cadono in ogni periodo; le tinte più scure indicano eventi più rilevanti. Quando alcuni dati degli eventi non si caricano, la pagina lo dice e offre Riprova. Da zoom 11 la mappa mostra i luoghi (più di 10.000) come quadratini vuoti; selezionane uno per vederne la storia. Quando più luoghi condividono lo stesso punto, la scheda del luogo dice quanti sono, e un altro clic o tocco sul punto, o "Luogo successivo qui", apre il successivo. Seleziona un'entità politica per vedere gli eventi e i luoghi collegati: prima gli eventi che i dati le collegano, poi quelli situati entro i suoi confini in quegli anni.
 
 Il menu Livelli attiva e disattiva confini, eventi, luoghi, il riferimento moderno (dove disponibile), fossili, movimenti e strade romane, e l'URL conserva la scelta. Fossili, movimenti e strade sono spenti di default. Il riferimento moderno disegna strade e acque di oggi sotto i confini da zoom 10, solo per la città di Milano. È un estratto di OpenStreetMap con licenza ODbL 1.0, pubblicato dalla versione dei dati `2026-12-26`. I test nel browser usano un archivio sintetico di strade inventate.
 

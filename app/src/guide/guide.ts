@@ -4,10 +4,10 @@
  * serves at `/data/guide/<GUIDE_VERSION>/` from any data version (`functions/_lib/data.ts`). A new recording goes to a new
  * folder, and a pull request moves `GUIDE_VERSION` to it: the video always matches the app that links it.
  */
-export const GUIDE_VERSION = '2026-12-23';
+export const GUIDE_VERSION = '2026-12-28';
 export const GUIDE_BASE = `/data/guide/${GUIDE_VERSION}/`;
 /** The length of the video in seconds, as `scripts/record-guide.mjs` printed it. The first-visit hint shows it. */
-export const GUIDE_SECONDS = 88;
+export const GUIDE_SECONDS = 247;
 
 /** `90` → `1:30`. */
 export function clock(seconds: number): string {
